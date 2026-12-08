@@ -2145,8 +2145,8 @@ window.render = function () { R1(); if (!isDx(S.view)) patch(); maint(); };
 
 /* URL routes: the two admin panels have separate direct Vercel paths. */
 (function(){
-  function route(){var p=window.location.pathname.replace(/\\/+$/,"")||"/";S.view=p==="/manageradmin"?"dxadmin":p==="/admin"?"admin":"home";render();}
-  var p=window.location.pathname.replace(/\\/+$/,"")||"/";
+  function route(){var p=window.location.pathname.replace(/\/+$/,"")||"/";S.view=p==="/manageradmin"?"dxadmin":p==="/admin"?"admin":"home";render();}
+  var p=window.location.pathname.replace(/\/+$/,"")||"/";
   if(p==="/manageradmin")S.view="dxadmin";else if(p==="/admin")S.view="admin";
   window.addEventListener("popstate",route);
 })();
