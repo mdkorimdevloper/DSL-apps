@@ -66,7 +66,7 @@ const S={view:"home",lang:store.get("dsl_lang","en"),pub:store.get("dsl_pub",DEF
 S.draft=JSON.parse(JSON.stringify(S.pub));
 const save=()=>store.set("dsl_posts",S.posts);
 function toast(m){const e=$("#toast");e.textContent=m;e.classList.remove("hidden");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add("hidden"),2200)}
-function go(v){S.view=v;S.menu=null;render();scrollTo(0,0)}
+function go(v){var p=v==="dxadmin"?"/manageradmin":v==="admin"?"/admin":"/";if(window.location.pathname!==p)window.history.pushState({},"",p);S.view=v;S.menu=null;render();scrollTo(0,0)}
 const lbs=t=>{const w=Math.max(...String(t).split(/\s+/).map(x=>x.length));return w>11?9:w>9?10:11};
 function tile(s){return `<button data-go="${esc(s.id)}" class="tile card p-1.5 flex flex-col items-center justify-center gap-1 text-center" style="min-height:84px" aria-label="${esc(s.title)}"><span class="leading-none" style="font-size:30px;color:${s.color}">${I(s.icon)}</span><span class="font-semibold leading-tight w-full" style="font-size:${lbs(s.title)}px;overflow-wrap:anywhere;hyphens:auto">${esc(s.title)}</span></button>`}
 const grid=list=>list.filter(s=>s.enabled).sort((a,b)=>a.order-b.order);
@@ -2142,6 +2142,14 @@ function maint() {
 
 var R1 = window.render;
 window.render = function () { R1(); if (!isDx(S.view)) patch(); maint(); };
+
+/* URL routes: the two admin panels have separate direct Vercel paths. */
+(function(){
+  function route(){var p=window.location.pathname.replace(/\\/+$/,"")||"/";S.view=p==="/manageradmin"?"dxadmin":p==="/admin"?"admin":"home";render();}
+  var p=window.location.pathname.replace(/\\/+$/,"")||"/";
+  if(p==="/manageradmin")S.view="dxadmin";else if(p==="/admin")S.view="admin";
+  window.addEventListener("popstate",route);
+})();
 
 /* 5) activity log: what each user registered/posted (private reports and requests are logged as an event only, never their content) */
 var LBL = { post: "Social post", job: "Job posted", apply: "Job application", enroll: "Course enrollment", product: "Product listed", report: "Emergency report submitted", blood: "Blood request/offer", donor: "Blood donor registration", biz: "Business submitted", assist: "NGO help request", vol: "Volunteer registration" };
