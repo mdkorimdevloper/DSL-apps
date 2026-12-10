@@ -74,7 +74,7 @@ const S={view:"home",lang:store.get("dsl_lang","en"),pub:JSON.parse(JSON.stringi
 S.draft=JSON.parse(JSON.stringify(S.pub));
 const save=()=>true;/* in-memory only; posts persist via Supabase inserts */
 function toast(m){const e=$("#toast");e.textContent=m;e.classList.remove("hidden");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.add("hidden"),2200)}
-function go(v){var p=v==="dxadmin"?"/manageradmin":v==="admin"?"/admin":"/";if(window.location.pathname!==p)window.history.pushState({},"",p);S.view=v;S.menu=null;render();scrollTo(0,0)}
+function go(v){if(v==="dxlogin"&&(S.view==="admin"||S.view==="dxadmin")){try{sessionStorage.setItem("dsl_admin_return",S.view)}catch(e){}}var ret=null;try{ret=sessionStorage.getItem("dsl_admin_return")}catch(e){}var p=v==="dxadmin"?"/manageradmin":v==="admin"?"/admin":(v==="dxlogin"&&ret)?(ret==="dxadmin"?"/manageradmin":"/admin"):"/";if(window.location.pathname!==p)window.history.pushState({},"",p);S.view=v;S.menu=null;render();scrollTo(0,0)}
 const lbs=t=>{const w=Math.max(...String(t).split(/\s+/).map(x=>x.length));return w>11?9:w>9?10:11};
 function tile(s){return `<button data-go="${esc(s.id)}" class="tile card p-1.5 flex flex-col items-center justify-center gap-1 text-center" style="min-height:84px" aria-label="${esc(s.title)}"><span class="leading-none" style="font-size:30px;color:${s.color}">${I(s.icon)}</span><span class="font-semibold leading-tight w-full" style="font-size:${lbs(s.title)}px;overflow-wrap:anywhere;hyphens:auto">${esc(s.title)}</span></button>`}
 const grid=list=>list.filter(s=>s.enabled).sort((a,b)=>a.order-b.order);
@@ -1720,7 +1720,7 @@ async function onAuth(session){
   SB.user=session?session.user:null;
   await loadProfile();
   await hydrateOwn();
-  if(SB.user&&S.view==="dxlogin")go("home");else render();
+  if(SB.user&&S.view==="dxlogin"){var ret=null;try{ret=sessionStorage.getItem("dsl_admin_return")}catch(e){}if(ret&&(ret==="admin"||ret==="dxadmin")){try{sessionStorage.removeItem("dsl_admin_return")}catch(e){}go(ret)}else go("home")}else render();
 }
 
 /* ---------- hydration: Supabase -> existing in-memory structures ---------- */
@@ -2107,7 +2107,7 @@ document.addEventListener("change",async e=>{
     await hydrate();
     await hydrateOwn();
     sb.auth.onAuthStateChange((_ev,session)=>{onAuth(session)});
-    if(SB.user&&S.view==="dxlogin")go("home");else render();
+    if(SB.user&&S.view==="dxlogin"){var ret=null;try{ret=sessionStorage.getItem("dsl_admin_return")}catch(e){}if(ret&&(ret==="admin"||ret==="dxadmin")){try{sessionStorage.removeItem("dsl_admin_return")}catch(e){}go(ret)}else go("home")}else render();
   }catch(err){SB.err=em(err);SB.ready=true;console.warn("[supabase] boot",err)}
 })();
 })();
@@ -2496,7 +2496,7 @@ function addTile(list) { if (!list.some(function (s) { return s.id === "sdon"; }
 addTile(S.pub); addTile(S.draft);
 var d0 = D_();
 var guest = !!(window.SB && window.SB.guest);
-if (d0.cfg.authRequired && !me() && !guest) S.view = "dxlogin";
+if (d0.cfg.authRequired && !me() && !guest && S.view!=="admin" && S.view!=="dxadmin") S.view = "dxlogin";
 /* payment status refreshes on re-login / page reload (Phase 1) */
 render();
 })();
