@@ -2483,6 +2483,19 @@ document.addEventListener("submit", async function (e) {
     if (!window.sb) return showErr("Supabase unavailable.");
     var lr = await window.sb.auth.signInWithPassword({ email: idv, password: pw });
     if (lr.error) return showErr("Login failed: " + lr.error.message);
+    var aret = null; try { aret = sessionStorage.getItem("dsl_admin_return"); } catch (e) {}
+    if (aret === "admin" || aret === "dxadmin") {
+      var uid = lr.data && lr.data.user && lr.data.user.id;
+      var pr = uid ? await window.sb.from("profiles").select("role,is_active").eq("id", uid).maybeSingle() : { data: null, error: { message: "No user" } };
+      var pm = uid ? await window.sb.from("admin_permissions").select("permission").eq("user_id", uid) : { data: [] };
+      var isAdm = pr.data && (pr.data.role === "admin" || pr.data.role === "moderator") && pr.data.is_active !== false;
+      var hasPerm = pm.data && pm.data.length > 0;
+      if (pr.error) return showErr("Database setup incomplete: profiles table not found. Run DSL-Apps-Supabase.sql in Supabase SQL Editor first.");
+      if (!isAdm && !hasPerm) return showErr("Login successful, but this account is not an admin. Set profiles.role = 'admin' for this email in Supabase, then login again.");
+      try { sessionStorage.removeItem("dsl_admin_return"); } catch (e) {}
+      if (window.SB) { window.SB.user = lr.data.user; window.SB.profile = pr.data; window.SB.perms = (pm.data || []).map(function (x) { return x.permission; }); }
+      return go(aret);
+    }
     return go("home");
   }
   if (k === "donate") {
