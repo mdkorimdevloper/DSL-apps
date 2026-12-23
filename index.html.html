@@ -56,6 +56,10 @@ try{["dsl_core","dsl_map","dsl_jobs","dsl_learn","dsl_mk","dsl_blood","dsl_so","
 window.sb=(window.supabase&&window.supabase.createClient)?window.supabase.createClient("https://bmvgdslinwhekttvpdxt.supabase.co","sb_publishable_f9pA4hDRwBOUzefM3Gx7kg_QgH3i8pu"):null;
 window.SB={user:null,profile:null,perms:[],camps:[],ready:false,err:window.sb?"":"Supabase library failed to load"};
 window.sbIsAdmin=()=>{const p=window.SB.profile;return !!(p&&(p.role==="admin"||p.role==="moderator"))||window.SB.perms.length>0};
+/* Admin login return target: the saved note, or the /admin|/manageradmin URL itself.
+   The URL is the durable signal; the note alone was lost when two post-login
+   handlers raced and one consumed it, sending admin login to the user home. */
+window.dslAdminTarget=()=>{try{const r=sessionStorage.getItem("dsl_admin_return");if(r==="admin"||r==="dxadmin")return r}catch(e){}const pth=(window.location.pathname||"").replace(/\/+$/,"");return pth==="/admin"?"admin":pth==="/manageradmin"?"dxadmin":null};
 const _mem={};
 const store={get(k,d){if(k==="dsl_lang"||k==="dsl_theme"){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}}return k in _mem?_mem[k]:d},
 set(k,v){_mem[k]=v;if(k==="dsl_lang"||k==="dsl_theme"){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}}};
@@ -1720,7 +1724,14 @@ async function onAuth(session){
   SB.user=session?session.user:null;
   await loadProfile();
   await hydrateOwn();
-  if(SB.user&&S.view==="dxlogin"){var ret=null;try{ret=sessionStorage.getItem("dsl_admin_return")}catch(e){}if(ret&&(ret==="admin"||ret==="dxadmin")){try{sessionStorage.removeItem("dsl_admin_return")}catch(e){}go(ret)}else go("home")}else render();
+  /* Password login: the login form alone decides where to go (admin panel,
+     not-an-admin error, or home). Redirecting here too raced the form and
+     could send an admin login to the user home. This branch is only for
+     session restore / Google OAuth return, where no form is involved. */
+  if(window.__dslPasswordLogin){render();return}
+  if(SB.user&&S.view==="dxlogin"){const ret=window.dslAdminTarget();
+    if(ret){if(window.sbIsAdmin()){try{sessionStorage.removeItem("dsl_admin_return")}catch(e){}go(ret)}else render()}
+    else go("home")}else render();
 }
 
 /* ---------- hydration: Supabase -> existing in-memory structures ---------- */
@@ -2107,7 +2118,9 @@ document.addEventListener("change",async e=>{
     await hydrate();
     await hydrateOwn();
     sb.auth.onAuthStateChange((_ev,session)=>{onAuth(session)});
-    if(SB.user&&S.view==="dxlogin"){var ret=null;try{ret=sessionStorage.getItem("dsl_admin_return")}catch(e){}if(ret&&(ret==="admin"||ret==="dxadmin")){try{sessionStorage.removeItem("dsl_admin_return")}catch(e){}go(ret)}else go("home")}else render();
+    if(SB.user&&S.view==="dxlogin"){const ret=window.dslAdminTarget();
+      if(ret){if(window.sbIsAdmin()){try{sessionStorage.removeItem("dsl_admin_return")}catch(e){}go(ret)}else render()}
+      else go("home")}else render();
   }catch(err){SB.err=em(err);SB.ready=true;console.warn("[supabase] boot",err)}
 })();
 })();
@@ -2261,7 +2274,10 @@ function wave(d) { return '<div class="dx-wave">' + ic("shield-check") + "<span>
 var V = {};
 V.dxlogin = function (d) {
   var c = d.cfg, t = c.texts;
-  return '<div class="dx fade"><div class="dx-hero">' + heroMedia(d.media.loginHero) + '<div class="dx-row">' + brand(true) + lsel() + '</div><div><h1>' + dxEsc(t.loginTitle) + '</h1><p style="margin-top:6px;opacity:.95">' + dxEsc(t.loginSub) + "</p></div></div>" +
+  var adm = window.dslAdminTarget ? window.dslAdminTarget() : null;
+  var lTitle = adm ? "Admin Login" : t.loginTitle;
+  var lSub = adm ? "Login with your admin account to open the Admin Panel." : t.loginSub;
+  return '<div class="dx fade"><div class="dx-hero">' + heroMedia(d.media.loginHero) + '<div class="dx-row">' + brand(true) + lsel() + '</div><div><h1>' + dxEsc(lTitle) + '</h1><p style="margin-top:6px;opacity:.95">' + dxEsc(lSub) + "</p></div></div>" +
   '<form data-dxf="login" class="dx-sheet" novalidate><div class="dx-info" id="dxerr" style="display:none;background:#e11d4818;border-color:#e11d4844;color:#be123c"></div>' +
   fld("smartphone", "li", "Email", "text", 'autocomplete="username"') + fld("lock", "lp", "Password", "password", 'autocomplete="current-password"', true) +
   '<div class="dx-row text-sm">' + (c.login.remember ? '<label class="flex items-center gap-2"><input type="checkbox" id="lr" style="accent-color:var(--em);width:18px;height:18px"> Remember Me</label>' : "<span></span>") + (c.login.forgot ? '<button type="button" class="dx-ln" data-dx="forgot">Forgot Password?</button>' : "") + "</div>" +
@@ -2441,7 +2457,7 @@ document.addEventListener("click", function (e) {
   if (a === "stat") { X.pid = v; return go("dxstat"); }
   if (a === "logout") { if (window.sb) window.sb.auth.signOut(); window.SB.user = null; window.SB.profile = null; window.SB.perms = []; return go("dxlogin"); }
   if (a === "guest") { window.SB.guest = true; return go("home"); }
-  if (a === "google") { if (!window.sb) return say("Supabase unavailable."); window.sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin } }).then(function (r) { if (r.error) say("Google sign-in failed: " + r.error.message); }); return; }
+  if (a === "google") { if (!window.sb) return say("Supabase unavailable."); window.sb.auth.signInWithOAuth({ provider: "google", options: { redirectTo: window.location.origin + ((window.dslAdminTarget && window.dslAdminTarget()) ? (window.dslAdminTarget() === "dxadmin" ? "/manageradmin" : "/admin") : "") } }).then(function (r) { if (r.error) say("Google sign-in failed: " + r.error.message); }); return; }
   if (a === "forgot") { var emv = (document.getElementById("li") || {}).value || ""; emv = emv.trim().toLowerCase();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emv)) return say("Enter your email above first, then tap Forgot Password.");
       if (!window.sb) return say("Supabase unavailable.");
@@ -2481,21 +2497,24 @@ document.addEventListener("submit", async function (e) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(idv))
       return showErr("Login with your email address. Phone-number login is not supported by Supabase Auth here.");
     if (!window.sb) return showErr("Supabase unavailable.");
+    window.__dslPasswordLogin = true;
     var lr = await window.sb.auth.signInWithPassword({ email: idv, password: pw });
-    if (lr.error) return showErr("Login failed: " + lr.error.message);
-    var aret = null; try { aret = sessionStorage.getItem("dsl_admin_return"); } catch (e) {}
+    if (lr.error) { window.__dslPasswordLogin = false; return showErr("Login failed: " + lr.error.message); }
+    var aret = window.dslAdminTarget ? window.dslAdminTarget() : null;
     if (aret === "admin" || aret === "dxadmin") {
       var uid = lr.data && lr.data.user && lr.data.user.id;
       var pr = uid ? await window.sb.from("profiles").select("role,is_active").eq("id", uid).maybeSingle() : { data: null, error: { message: "No user" } };
       var pm = uid ? await window.sb.from("admin_permissions").select("permission").eq("user_id", uid) : { data: [] };
       var isAdm = pr.data && (pr.data.role === "admin" || pr.data.role === "moderator") && pr.data.is_active !== false;
       var hasPerm = pm.data && pm.data.length > 0;
-      if (pr.error) return showErr("Database setup incomplete: profiles table not found. Run DSL-Apps-Supabase.sql in Supabase SQL Editor first.");
-      if (!isAdm && !hasPerm) return showErr("Login successful, but this account is not an admin. Set profiles.role = 'admin' for this email in Supabase, then login again.");
+      if (pr.error) { window.__dslPasswordLogin = false; return showErr("Database setup incomplete: profiles table not found. Run DSL-Apps-Supabase.sql in Supabase SQL Editor first."); }
+      if (!isAdm && !hasPerm) { window.__dslPasswordLogin = false; return showErr("Login successful, but this account is not an admin. Set profiles.role = 'admin' for this email in Supabase, then login again."); }
       try { sessionStorage.removeItem("dsl_admin_return"); } catch (e) {}
       if (window.SB) { window.SB.user = lr.data.user; window.SB.profile = pr.data; window.SB.perms = (pm.data || []).map(function (x) { return x.permission; }); }
+      window.__dslPasswordLogin = false;
       return go(aret);
     }
+    window.__dslPasswordLogin = false;
     return go("home");
   }
   if (k === "donate") {
